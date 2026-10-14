@@ -28,8 +28,26 @@ default_parameter_list = basedir + "/data/param_list_default.json"
 default_station_list = basedir + "/data/station_list_default.csv"
 default_sqlite_template = "{MODEL}/{YYYY}/{MM}/FCTABLE_{PP}_{YYYY}{MM}.sqlite"
 
+def substitute_macros(param, macros):
+    """substitute macros in the parameter configuration
 
-def read_param_list(param_file):
+    Args:
+        param : a dict or a list of dict structures read from config file
+        macros : a dict with pre-defined macros
+    """
+    if isinstance(param, list):
+        for i in range(len(param)):
+            param[i] = substitute_macros(param[i], macros)
+    else:
+        for key in param:
+            if isinstance(param[key], dict):
+            # call the function recursively
+                param[key] = substitute_macros(param[key], macros)
+            elif isinstance(param[key], str) and param[key] in macros:
+                param[key] = macros[param[key]]
+    return param
+
+def read_param_list(param_file, macros = {}):
     """Read a parameter file (json).
 
     Args:
@@ -47,6 +65,19 @@ def read_param_list(param_file):
     except OSError:
         logger.error("Can not read parameter file %s", param_file)
         raise
+
+    # MACRO substitutions
+    if isinstance(parameter_list, dict):
+        macros_conf = parameter_list["macros"]
+        parameter_list = parameter_list["parameters"]
+    else:
+        macros_conf = {}
+    # macros defined via arguments get preference on config file
+    macros = { **macros_conf, **macros }
+
+    if macros:
+        logger.info("Resolving macros in parameter list.")
+        parameter_list = substitute_macros(parameter_list, macros)
 
     return parameter_list
 
@@ -970,6 +1001,7 @@ def parse_grib_file(
     sqlite_template=default_sqlite_template,
     weights=None,
     model_name="TEST",
+    macros={}
 ):
     """Read a GRIB2 file and extract all required data points to SQLite.
 
@@ -980,6 +1012,7 @@ def parse_grib_file(
       sqlite_template: template for sqlite output files
       weights: interpolation weights (if None, they are calculated)
       model_name: model name (string) used in the SQLite file name and data columns
+      macros: a dict with macros that get priority on the ones defined in param_list
 
     Returns:
         Total number of GRIB records and number of matching parameters found.
@@ -987,7 +1020,7 @@ def parse_grib_file(
     if isinstance(station_list, str):
         station_list = read_station_list(station_list)
     if isinstance(param_list, str):
-        param_list = read_param_list(param_list)
+        param_list = read_param_list(param_list, macros)
 
     # split into "combined" and "direct" parameters
     param_sgl_list, param_cmb_list = parse_parameter_list(param_list)

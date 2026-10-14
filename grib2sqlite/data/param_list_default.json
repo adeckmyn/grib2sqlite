@@ -1,4 +1,12 @@
-[ 
+{ 
+  "macros":{
+    "$p_levels":[ 50, 100, 250, 300, 600, 700, 800, 925, 950],
+    "$pcp_components":[ {"parameterNumber":"65"},
+                        {"parameterNumber":"66"},
+                        {"parameterNumber":"75"}
+    ]
+  },
+  "parameters":[
 { "harp_param":"Pmsl",
   "method":"bilin",
   "grib_id":{ "shortName":"msl", "productDefinitionTemplateNumber":"0"}
@@ -23,14 +31,14 @@
   "method":"bilin",
   "grib_id":{"shortName":"t", "productDefinitionTemplateNumber":"0",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]}
+             "level":"$p_levels"}
 },
 
 { "harp_param":"RH",
   "method":"bilin",
   "grib_id":{"shortName":"r", "productDefinitionTemplateNumber":"0",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]}
+             "level":"$p_levels"}
 },
 
 { "harp_param" : "S",
@@ -39,7 +47,7 @@
   "common":{
              "productDefinitionTemplateNumber":"0",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]
+             "level":"$p_levels"
   },
   "function":"vector_norm"
 },
@@ -50,7 +58,7 @@
   "common":{
              "productDefinitionTemplateNumber":"0",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]
+             "level":"$p_levels"
   },
   "function":"vector_angle"
 },
@@ -90,10 +98,7 @@
 
 { "harp_param":"Pcp",
   "method":"nearest",
-  "grib_id":[ {"parameterNumber":"65"},
-              {"parameterNumber":"66"},
-              {"parameterNumber":"75"}
-  ],
+  "grib_id":"$pcp_components",
   "common":{ "productDefinitionTemplateNumber":"8",
              "typeOfStatisticalProcessing":"accum",
              "parameterCategory":"1"
@@ -110,4 +115,4 @@
   "grib_id":{ "shortName":"tcc" }
 }
 ]
-
+}

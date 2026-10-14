@@ -84,6 +84,7 @@ for file_glob in infile:
             param_list = param_file,
             station_list = station_file,
             sqlite_template = sqlite_template,
+            weights = None,
             model_name = model_name,
-            weights = None)
+            macros = {})
 
