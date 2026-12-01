@@ -174,7 +174,7 @@ def read_model_elevation(clim_file, station_list, weights=None):
                 break
             try:
                 info = get_keylist(
-                    gid, ["shortName", "typeOfLevel", "parameterUnits"], "string"
+                    gid, ["shortName", "typeOfLevel", "units"], "string"
                 )
                 if (
                     info["shortName"] in OROGRAPHY_NAMES
@@ -193,7 +193,7 @@ def read_model_elevation(clim_file, station_list, weights=None):
 
 def _interp_model_elevation(gid, info, clim_file, station_list, weights):
     """Interpolate an orography record to the stations (see read_model_elevation)."""
-    units = info["parameterUnits"]
+    units = info["units"]
     # eccodes spells units differently between versions ("m**2 s**-2" vs "m2 s-2")
     units_norm = units.replace("**", "").replace("^", "").replace(" ", "")
     if units_norm == "m2s-2":
@@ -532,6 +532,7 @@ def parse_grib_file(
                 # Create the accumulator only now: it takes a copy of param,
                 # and combine_fields may have modified it (e.g. units="deg"
                 # for wind direction).
+                # NOTE: this makes a superfluous deepcopy of the whole param['data']...
                 cmb_accum = _EnsembleAccumulator(n_members, param, fcdate, leadtime)
                 for mbr_num, data_vector in combined.items():
                     cmb_accum.add(mbr_num, data_vector)

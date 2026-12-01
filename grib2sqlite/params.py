@@ -58,8 +58,10 @@ def param_match(gid, parameter_list):
                 pmatch = deepcopy(param)
                 # make sure we have a single grib_id in the pmatch!
                 pmatch["grib_id"] = deepcopy(par)
-                pmatch["units"] = get_keylist(gid, ["parameterUnits"], "string")[
-                    "parameterUnits"
+                # NOTE: parameterUnits is the actual grib key
+                # but it does not take eg. accumulation into account
+                pmatch["units"] = get_keylist(gid, ["units"], "string")[
+                    "units"
                 ]
                 # make sure level information is explicitly passed!
                 # e.g. for "2t" it may not be in the grib_id list.

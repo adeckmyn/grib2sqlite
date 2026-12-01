@@ -33,6 +33,16 @@ usage: grib2sqlite [-h] [-p param_file] [-s station_file] [-m model_name]
 
 Option `-d0` surpresses all messages except errors, `-d1` adds warnings, and so on up to `-d3` that will output a large amount of debugging information.
 
+### Exit status
+
+All input file names/patterns are checked before anything is processed. A GRIB file that can not be processed (e.g. no stations inside the domain, clim file on a different grid, unreadable file) is reported with a one-line error and the next file is processed. A summary is given at the end.
+
+* **0**: all files processed
+* **1**: at least one file could not be processed (or an unexpected error occurred)
+* **2**: usage error: invalid arguments, a file name/pattern that matches no file (nothing is processed), or an unreadable parameter or station list
+
+When used as a module, `parse_grib_file()` raises `grib2sqlite.Grib2SqliteError` for such problems.
+
 ## Ensemble mode
 
 With `-e`, records that have a `perturbationNumber` are written to `<model>_mbrNNN` columns. Records without one (deterministic fields) are written to member 0 by default. Use `--det-member <N>` to choose another member number, e.g. when each member forecast is supplied as a separate deterministic GRIB file:
