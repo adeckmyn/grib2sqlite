@@ -1,0 +1,22 @@
+[
+{ "harp_param":"Pmsl",
+  "method":"bilin",
+  "grib_id":{ "shortName":"msl", "productDefinitionTemplateNumber":"1"}
+},
+{ "harp_param":"T2m",
+  "method":"bilin",
+  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"1"}
+},
+{ "harp_param" : "S10m",
+  "method" : "bilin",
+  "grib_id" : [ {"shortName":"10u"}, {"shortName":"10v"} ],
+  "common":{ "productDefinitionTemplateNumber":"1" },
+  "function":"vector_norm"
+},
+{ "harp_param" : "D10m",
+  "method" : "bilin",
+  "grib_id" : [ {"shortName":"10u"}, {"shortName":"10v"} ],
+  "common":{ "productDefinitionTemplateNumber":"1" },
+  "function":"vector_angle"
+}
+]

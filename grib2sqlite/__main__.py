@@ -16,9 +16,9 @@ from glob import glob
 import eccodes
 
 from .config import Grib2SqliteError, basedir, logger
-from .params import read_param_list
-from .pipeline import parse_grib_file
-from .spatial import read_station_list
+from .params import lsm_parameters, read_param_list, validate_param_list
+from .pipeline import check_clim_file, parse_grib_file
+from .spatial import read_station_list, station_land_flags
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -92,7 +92,8 @@ def build_parser():
         metavar="clim_file",
         default=None,
         help="GRIB file with the model orography (surface z, orog, h or gh) on the "
-        "same grid as the data; written as model_elevation for T2m",
+        "same grid as the data; written as model_elevation for T2m. Parameters "
+        'with "lsm": true also need a land/sea mask (lsm) in this file',
     )
     parser.add_argument(
         "--cleanup",
@@ -175,6 +176,33 @@ def main(argv=None):
     except (OSError, ValueError) as err:
         logger.error("Can not read parameter or station list: %s", err)
         return EXIT_USAGE
+    try:
+        validate_param_list(param_list)
+        station_land_flags(station_list)
+    except ValueError as err:
+        logger.error("Invalid parameter or station list: %s", err)
+        return EXIT_USAGE
+
+    # The clim file is the same for all GRIB files: check it once.
+    need_lsm = lsm_parameters(param_list)
+    if need_lsm and args.clim is None:
+        logger.error(
+            "Parameter(s) %s require a land/sea mask (lsm): give a clim file "
+            "with -c.",
+            ", ".join(need_lsm),
+        )
+        return EXIT_USAGE
+    if args.clim is not None:
+        try:
+            has_lsm = check_clim_file(args.clim, need_lsm=bool(need_lsm))
+        except FILE_ERRORS as err:
+            logger.error("Clim file: %s", err)
+            return EXIT_USAGE
+        if not has_lsm:
+            logger.warning(
+                "No land/sea mask in %s (not needed by this parameter list).",
+                args.clim,
+            )
 
     failed = []
     for fi, file_name in enumerate(file_list, start=1):

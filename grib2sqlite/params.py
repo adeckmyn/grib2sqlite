@@ -29,6 +29,45 @@ def read_param_list(param_file):
     return parameter_list
 
 
+VALID_METHODS = ("bilin", "nearest")
+
+
+def validate_param_list(param_list):
+    """Check the interpolation settings of a parameter list.
+
+    "method" must be one of VALID_METHODS and "lsm" a JSON boolean (true or
+    false; a string like "false" would be true in Python).
+
+    Raises:
+        ValueError: for invalid entries
+    """
+    if not isinstance(param_list, list):
+        raise ValueError("The parameter list must be a list of parameters.")
+    for k, param in enumerate(param_list, start=1):
+        if not isinstance(param, dict):
+            raise ValueError(f"Parameter list entry {k} is not an object.")
+        name = param.get("harp_param", f"entry {k}")
+        if "lsm" in param and not isinstance(param["lsm"], bool):
+            raise ValueError(
+                f'Parameter {name}: "lsm" must be true or false, '
+                f"not {param['lsm']!r}."
+            )
+        if "method" in param and param["method"] not in VALID_METHODS:
+            raise ValueError(
+                f"Parameter {name}: unknown interpolation method "
+                f"{param['method']!r} (use {' or '.join(VALID_METHODS)})."
+            )
+
+
+def lsm_parameters(param_list):
+    """Names of the parameters that require the land/sea mask ("lsm": true)."""
+    names = []
+    for param in param_list:
+        if param.get("lsm") is True and param["harp_param"] not in names:
+            names.append(param["harp_param"])
+    return names
+
+
 def param_match(gid, parameter_list):
     """Check whether a grib record is in the list of required parameters.
 
@@ -314,13 +353,12 @@ def cache_field(
 ):
     """Check if a decoded field needs to be cached for later parameters.
 
-    NOTE: the cached data are interpolated with the method of the descriptor
-          that matched the record (param), not with the method of the
-          combined parameter.
-
     Args:
       param: parameter description of the current data
-      data: decode (and interpolated) data
+      data: a function descriptor -> interpolated data, so that each combined
+            parameter gets the field interpolated with its own "method" and
+            "lsm" (see weight_key). An array is also accepted (then it is used
+            for all combined parameters, whatever their settings).
       param_cmb_list: a list (may be MODIFIED!)
       gid: GRIB handle (needed to cache the projection and grid details for every field)
       perturbation_number: ensemble member number, or None for deterministic data
@@ -354,8 +392,9 @@ def cache_field(
         for ff in range(nfields):
             if record_matches(cmb["grib_id"][ff]):
                 logger.debug("Caching output for %s", cmb["harp_param"])
+                vector = data(cmb) if callable(data) else data
                 if perturbation_number is None:
-                    cmb["data"][ff] = np.array(data)
+                    cmb["data"][ff] = np.array(vector)
                 else:
                     # store each member's component data separately under
                     # cmb["member_data"][perturbation_number][field_index]
@@ -363,7 +402,7 @@ def cache_field(
                         cmb["member_data"] = {}
                     if perturbation_number not in cmb["member_data"]:
                         cmb["member_data"][perturbation_number] = [None] * nfields
-                    cmb["member_data"][perturbation_number][ff] = np.array(data)
+                    cmb["member_data"][perturbation_number][ff] = np.array(vector)
                 # we assume the unit is the same for all constituents and result
                 # this is NOT the case for e.g. wind direction
                 # probably should be fixed in the final combination function

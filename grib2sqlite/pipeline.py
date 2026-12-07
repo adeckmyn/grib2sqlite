@@ -16,21 +16,25 @@ from .grib import (
     get_date_info,
     get_ensemble_info,
     get_grid_signature,
+    get_grid_values,
     get_keylist,
     same_grid,
 )
 from .params import (
     cache_field,
     combine_fields,
+    lsm_parameters,
     param_match,
     parse_parameter_list,
     read_param_list,
+    validate_param_list,
 )
 from .spatial import (
-    interp_from_weights,
+    apply_weights,
     points_restrict,
     read_station_list,
     train_weights,
+    weight_key,
 )
 from .sqlite import create_table, sqlite_name, write_to_sqlite
 
@@ -143,9 +147,144 @@ def _flush_ensemble(
 GRAVITY = 9.80665
 # shortNames accepted as model orography (at typeOfLevel "surface").
 OROGRAPHY_NAMES = ("z", "orog", "h", "gh")
+# Land/sea mask values outside [0, 1] by more than this are an error.
+_LSM_TOLERANCE = 0.01
 
 
-def read_model_elevation(clim_file, station_list, weights=None):
+def _is_lsm_record(gid, info):
+    """True if a GRIB record is a land/sea mask.
+
+    Accepted: shortName "lsm" at the surface (GRIB-1 table 128 parameter 172,
+    GRIB-2 2/0/0), and GRIB-2 discipline 2, category 0, number 0 at the
+    surface or at 0 m above ground (shortName "unknown" in ecCodes).
+    """
+    if info["shortName"] == "lsm" and info["typeOfLevel"] == "surface":
+        return True
+    num = get_keylist(
+        gid, ["discipline", "parameterCategory", "parameterNumber", "level"], "long"
+    )
+    if (num["discipline"], num["parameterCategory"], num["parameterNumber"]) != (
+        2,
+        0,
+        0,
+    ):
+        return False
+    return info["typeOfLevel"] == "surface" or (
+        info["typeOfLevel"] == "heightAboveGround" and num["level"] == 0
+    )
+
+
+def _decode_lsm(gid, clim_file):
+    """Decode a land/sea mask record: missing values become NaN."""
+    values = np.array(get_grid_values(gid), dtype=float)
+    if eccodes.codes_get_long(gid, "bitmapPresent"):
+        missing = eccodes.codes_get_double(gid, "missingValue")
+        values[values == missing] = np.nan
+    finite = values[np.isfinite(values)]
+    if finite.size and (
+        finite.min() < -_LSM_TOLERANCE or finite.max() > 1 + _LSM_TOLERANCE
+    ):
+        raise Grib2SqliteError(
+            f"Land/sea mask in {clim_file} has values outside [0, 1] "
+            f"({finite.min()} to {finite.max()})."
+        )
+    return values
+
+
+class _ClimRecords:
+    """What _scan_clim found in a clim file.
+
+    Attributes:
+        oro      : handle (clone) of the orography record, or None.
+                   The caller must release it.
+        oro_info : shortName, typeOfLevel and units of that record
+        has_lsm  : True if the file has a land/sea mask
+        lsm      : the decoded mask (only if asked for), or None
+        lsm_grid : grid signature of the mask record (if decoded)
+    """
+
+    def __init__(self):
+        self.oro = None
+        self.oro_info = None
+        self.has_lsm = False
+        self.lsm = None
+        self.lsm_grid = None
+
+
+def _scan_clim(clim_file, decode_lsm=False):
+    """Find the orography and the land/sea mask in a clim file.
+
+    The first record of each is used. Only header keys are read, except for
+    the mask when decode_lsm is True. The scan stops when both are found.
+    """
+    found = _ClimRecords()
+    try:
+        with open(clim_file, "rb") as gfile:
+            while found.oro is None or not found.has_lsm:
+                gid = eccodes.codes_grib_new_from_file(gfile)
+                if gid is None:
+                    break
+                try:
+                    info = get_keylist(
+                        gid, ["shortName", "typeOfLevel", "units"], "string"
+                    )
+                    if (
+                        found.oro is None
+                        and info["shortName"] in OROGRAPHY_NAMES
+                        and info["typeOfLevel"] == "surface"
+                    ):
+                        found.oro = eccodes.codes_clone(gid)
+                        found.oro_info = info
+                    elif not found.has_lsm and _is_lsm_record(gid, info):
+                        found.has_lsm = True
+                        if decode_lsm:
+                            found.lsm = _decode_lsm(gid, clim_file)
+                            found.lsm_grid = get_grid_signature(gid)
+                finally:
+                    eccodes.codes_release(gid)
+    except BaseException:
+        if found.oro is not None:
+            eccodes.codes_release(found.oro)
+        raise
+    return found
+
+
+def _check_clim_records(found, clim_file, need_lsm):
+    """Raise if the clim file has no orography, or no mask while one is needed."""
+    if found.oro is None:
+        raise Grib2SqliteError(
+            f"No model orography ({'/'.join(OROGRAPHY_NAMES)} at surface) "
+            f"found in {clim_file}."
+        )
+    if need_lsm and not found.has_lsm:
+        raise Grib2SqliteError(
+            f"The parameter list requires a land/sea mask (lsm), but none was "
+            f"found in {clim_file}."
+        )
+
+
+def check_clim_file(clim_file, need_lsm=False):
+    """Check a clim file before any data are processed.
+
+    Args:
+        clim_file: name of the clim file
+        need_lsm: True if a parameter requires the land/sea mask
+
+    Returns:
+        True if the clim file has a land/sea mask.
+
+    Raises:
+        Grib2SqliteError: no orography, or need_lsm and no mask
+        OSError, eccodes errors: the file can not be read
+    """
+    found = _scan_clim(clim_file)
+    if found.oro is not None:
+        eccodes.codes_release(found.oro)
+    _check_clim_records(found, clim_file, need_lsm)
+    return found.has_lsm
+
+
+def read_model_elevation(clim_file, station_list, weights=None, need_lsm=False):
     """Read the model orography from a (clim) GRIB file and interpolate it.
 
     The first record with one of the shortNames in OROGRAPHY_NAMES at
@@ -154,44 +293,47 @@ def read_model_elevation(clim_file, station_list, weights=None):
     the interpolation weights are trained on this record. So the clim file
     must be on the same grid as the data (see same_grid).
 
+    If need_lsm is True, the land/sea mask is read from the same file and the
+    weights also get the land/sea mask weight sets (see train_weights).
+
     Args:
         clim_file: name of a GRIB file containing the model orography
         station_list: pandas table with station info
         weights: interpolation weights (if None, they are calculated)
+        need_lsm: True if a parameter requires the land/sea mask
 
     Returns:
         station_list (possibly restricted), weights, model elevation at the
-        stations (numpy array, m) and the grid signature of the clim record.
+        stations and the grid signature of the clim record. The model
+        elevation is a dict with one numpy array (m) per weight set, so that
+        it can be interpolated like the T2m it goes with (see weight_key).
 
     Raises:
         Grib2SqliteError: if no usable orography record is found, its units are
-                          not recognised or no station lies inside the domain.
+                          not recognised, no station lies inside the domain,
+                          or need_lsm and there is no (usable) land/sea mask.
     """
-    with open(clim_file, "rb") as gfile:
-        while True:
-            gid = eccodes.codes_grib_new_from_file(gfile)
-            if gid is None:
-                break
-            try:
-                info = get_keylist(
-                    gid, ["shortName", "typeOfLevel", "units"], "string"
+    found = _scan_clim(clim_file, decode_lsm=need_lsm)
+    try:
+        _check_clim_records(found, clim_file, need_lsm)
+        if need_lsm:
+            if not same_grid(found.lsm_grid, get_grid_signature(found.oro)):
+                raise Grib2SqliteError(
+                    f"The land/sea mask and the orography in {clim_file} are "
+                    "on different grids."
                 )
-                if (
-                    info["shortName"] in OROGRAPHY_NAMES
-                    and info["typeOfLevel"] == "surface"
-                ):
-                    return _interp_model_elevation(
-                        gid, info, clim_file, station_list, weights
-                    )
-            finally:
-                eccodes.codes_release(gid)
-    raise Grib2SqliteError(
-        f"No model orography ({'/'.join(OROGRAPHY_NAMES)} at surface) "
-        f"found in {clim_file}."
-    )
+            logger.info("SQLITE: land/sea mask from %s.", clim_file)
+        elif not found.has_lsm:
+            logger.info("SQLITE: no land/sea mask in %s (not needed).", clim_file)
+        return _interp_model_elevation(
+            found.oro, found.oro_info, clim_file, station_list, weights, found.lsm
+        )
+    finally:
+        if found.oro is not None:
+            eccodes.codes_release(found.oro)
 
 
-def _interp_model_elevation(gid, info, clim_file, station_list, weights):
+def _interp_model_elevation(gid, info, clim_file, station_list, weights, lsm):
     """Interpolate an orography record to the stations (see read_model_elevation)."""
     units = info["units"]
     # eccodes spells units differently between versions ("m**2 s**-2" vs "m2 s-2")
@@ -217,9 +359,13 @@ def _interp_model_elevation(gid, info, clim_file, station_list, weights):
             nstation_orig,
         )
         logger.debug("SQLITE: training interpolation weights on clim file.")
-        weights = train_weights(station_list, gid, lsm=False)
+        weights = train_weights(station_list, gid, lsm=lsm)
 
-    model_elevation = np.asarray(interp_from_weights(gid, weights, "bilin")) * scale
+    values = get_grid_values(gid)
+    model_elevation = {
+        key: np.asarray(apply_weights(values, method_weights)) * scale
+        for key, method_weights in weights.items()
+    }
     logger.info(
         "SQLITE: model elevation from %s (%s, %s).",
         clim_file,
@@ -227,6 +373,44 @@ def _interp_model_elevation(gid, info, clim_file, station_list, weights):
         units,
     )
     return station_list, weights, model_elevation, get_grid_signature(gid)
+
+
+class _RecordInterpolator:
+    """Interpolate one GRIB record, at most once per weight set.
+
+    Called with a parameter descriptor, it returns the record interpolated
+    with that descriptor's weight set (see weight_key). A record that is used
+    with several weight sets (e.g. a direct parameter and a combined parameter
+    with different "method" or "lsm") is interpolated again for each, and this
+    is logged at INFO, once per (record, parameter, weight set) and file.
+    """
+
+    def __init__(self, gid, weights, logged):
+        self.gid = gid
+        self.values = get_grid_values(gid)
+        self.weights = weights
+        self.vectors = {}  # weight set -> interpolated vector
+        self.logged = logged  # set shared by all records of a file
+
+    def __call__(self, param):
+        key = weight_key(param, self.weights)
+        if key in self.vectors:
+            return self.vectors[key]
+        if self.vectors:
+            # already interpolated with another weight set: log (once)
+            record = eccodes.codes_get(self.gid, "shortName")
+            tag = (record, param["harp_param"], key)
+            if tag not in self.logged:
+                self.logged.add(tag)
+                logger.info(
+                    "SQLITE: %s re-interpolated with %s for %s (also used with %s).",
+                    record,
+                    key,
+                    param["harp_param"],
+                    ", ".join(self.vectors),
+                )
+        self.vectors[key] = apply_weights(self.values, self.weights[key])
+        return self.vectors[key]
 
 
 def parse_grib_file(
@@ -260,7 +444,8 @@ def parse_grib_file(
                upserting. By default rows are merged (upsert only).
       clim_file: GRIB file with the model orography (on the same grid as
                  infile), written as model_elevation for T2m. If None,
-                 model_elevation is NULL.
+                 model_elevation is NULL. Parameters with "lsm": true also
+                 need a land/sea mask in this file.
     Returns:
         Total number of GRIB records and number of matching parameters found.
 
@@ -276,16 +461,35 @@ def parse_grib_file(
     if isinstance(param_list, str):
         param_list = read_param_list(param_list)
 
-    # Model orography is read first, so it is available for all T2m fields.
-    model_elevation = None
+    try:
+        validate_param_list(param_list)
+    except ValueError as err:
+        raise Grib2SqliteError(str(err)) from err
+    need_lsm = lsm_parameters(param_list)
+    if need_lsm and clim_file is None:
+        raise Grib2SqliteError(
+            f"Parameter(s) {', '.join(need_lsm)} require a land/sea mask (lsm): "
+            "a clim file is needed."
+        )
+
+    # Model orography (and land/sea mask) are read first, so they are
+    # available for all fields. model_elevation: one vector per weight set
+    # (empty without clim file, then written as NULL).
+    model_elevation = {}
     clim_grid = None
     if clim_file is not None:
         station_list, weights, model_elevation, clim_grid = read_model_elevation(
-            clim_file, station_list, weights
+            clim_file, station_list, weights, need_lsm=bool(need_lsm)
         )
 
     # split into "combined" and "direct" parameters
     param_sgl_list, param_cmb_list = parse_parameter_list(param_list)
+    if weights is not None:
+        # check (before reading any data) that every parameter has its weights
+        for param in param_sgl_list + param_cmb_list:
+            weight_key(param, weights)
+    # (record, parameter, weight set) re-interpolations already logged
+    reinterpolated = set()
 
     logger.info(
         "SQLITE: expecting %i single and %i combined parameters.",
@@ -387,12 +591,12 @@ def parse_grib_file(
                 )
                 # create a list of interpolation weights
                 logger.debug("SQLITE: training interpolation weights.")
-                weights = train_weights(station_list, gid, lsm=False)
+                weights = train_weights(station_list, gid)
 
-            # by default, we do bilinear interpolation
-            method = param.get("method", "bilin")
-            # interpolate to station points
-            data_vector = interp_from_weights(gid, weights, method)
+            # Decode once; interpolate with the weight set of each descriptor
+            # that uses this record (see weight_key).
+            interp = _RecordInterpolator(gid, weights, reinterpolated)
+            data_vector = interp(param) if direct else None
 
             if ensemble:
                 # NOTE: ensemble and deterministic fields occur in the same file
@@ -422,7 +626,7 @@ def parse_grib_file(
             # Each member's components are stored separately so that
             # combine_fields can be called independently per member.
             cache_field(
-                param, data_vector, param_cmb_list, gid, perturbation_number, n_members
+                param, interp, param_cmb_list, gid, perturbation_number, n_members
             )
 
             if direct:
@@ -442,7 +646,9 @@ def parse_grib_file(
                             model_name,
                             sqlite_template,
                             cleanup=cleanup,
-                            model_elevation=model_elevation,
+                            model_elevation=model_elevation.get(
+                                weight_key(accum.param, weights)
+                            ),
                         )
                 else:
                     # this is a "direct" field, create a table and write to SQLite
@@ -456,7 +662,7 @@ def parse_grib_file(
                         fcdate,
                         leadtime,
                         model_name,
-                        model_elevation=model_elevation,
+                        model_elevation=model_elevation.get(weight_key(param, weights)),
                     )
                     write_to_sqlite(
                         data,
@@ -489,7 +695,7 @@ def parse_grib_file(
             model_name,
             sqlite_template,
             cleanup=cleanup,
-            model_elevation=model_elevation,
+            model_elevation=model_elevation.get(weight_key(accum.param, weights)),
         )
 
     # Check all combined parameters and write to SQLite
@@ -550,7 +756,9 @@ def parse_grib_file(
                     model_name,
                     sqlite_template,
                     cleanup=cleanup,
-                    model_elevation=model_elevation,
+                    model_elevation=model_elevation.get(
+                        weight_key(cmb_accum.param, weights)
+                    ),
                 )
         else:
             # Deterministic: single combine_fields call, write directly.
@@ -568,7 +776,7 @@ def parse_grib_file(
                     fcdate,
                     leadtime,
                     model_name,
-                    model_elevation=model_elevation,
+                    model_elevation=model_elevation.get(weight_key(param, weights)),
                 )
                 write_to_sqlite(data, sqlite_file, param, model_name, cleanup=cleanup)
 

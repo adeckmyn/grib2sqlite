@@ -322,6 +322,21 @@ _GRID_SIGNATURE_KEYS = [
     "jDirectionIncrementInDegrees",
     "iScansNegatively",
     "jScansPositively",
+    # projection (absent, so None, for lat/lon grids)
+    "LoVInDegrees",
+    "Latin1InDegrees",
+    "Latin2InDegrees",
+]
+# NOTE: LaDInDegrees is not used: GRIB-1 gives 0 for Lambert grids, so the
+#       same grid in GRIB-1 and GRIB-2 would differ. For Lambert, Latin1 and
+#       Latin2 define the projection anyway.
+
+# Only for rotated grids: Lambert grids also have latitudeOfSouthernPole,
+# but with another meaning and edition-dependent values.
+_ROTATED_GRID_KEYS = [
+    "latitudeOfSouthernPoleInDegrees",
+    "longitudeOfSouthernPoleInDegrees",
+    "angleOfRotationInDegrees",
 ]
 
 
@@ -336,6 +351,8 @@ def get_grid_signature(gid):
     """
     signature = get_keylist(gid, ["gridType"], "string")
     signature |= get_keylist(gid, _GRID_SIGNATURE_KEYS, "double")
+    if "rotated" in (signature["gridType"] or ""):
+        signature |= get_keylist(gid, _ROTATED_GRID_KEYS, "double")
     return signature
 
 
