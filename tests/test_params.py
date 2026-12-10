@@ -1,11 +1,11 @@
-"""Reading parameter lists: macros."""
+"""Reading parameter lists: macros and selection."""
 
 import json
 
 import pytest
 
 from grib2sqlite.config import default_parameter_list
-from grib2sqlite.params import read_param_list, validate_param_list
+from grib2sqlite.params import read_param_list, select_parameters, validate_param_list
 
 LEVELS = [500, 850]
 PCP_COMPONENTS = [{"parameterNumber": "65"}, {"parameterNumber": "66"}]
@@ -106,3 +106,34 @@ def test_default_list():
     params = read_param_list(default_parameter_list)
     validate_param_list(params)
     assert "$" not in json.dumps(params)
+
+
+# ---------------------------------------------------------------- selection
+
+SELECT_LIST = [
+    {"harp_param": "Pmsl", "grib_id": {"shortName": "msl"}},
+    {"harp_param": "T2m", "grib_id": {"shortName": "2t"}},
+    {"harp_param": "S10m", "grib_id": [{"shortName": "10u"}, {"shortName": "10v"}]},
+    {"harp_param": "T2m", "grib_id": {"shortName": "2t", "level": "3"}},
+]
+
+
+def test_select_keeps_order_and_duplicates():
+    result = select_parameters(SELECT_LIST, ["S10m", "T2m", "T2m"])
+    assert result == [SELECT_LIST[1], SELECT_LIST[2], SELECT_LIST[3]]
+
+
+@pytest.mark.parametrize("names", [["T3m"], ["T2m", "T3m", "x", "T3m"]])
+def test_select_unknown(names):
+    with pytest.raises(ValueError, match=r"Unknown parameter\(s\): T3m(, x)?\. Available: Pmsl, T2m, S10m$"):
+        select_parameters(SELECT_LIST, names)
+
+
+def test_select_case_sensitive():
+    with pytest.raises(ValueError, match="t2m"):
+        select_parameters(SELECT_LIST, ["t2m"])
+
+
+def test_select_empty():
+    with pytest.raises(ValueError, match="No parameters selected"):
+        select_parameters(SELECT_LIST, [])

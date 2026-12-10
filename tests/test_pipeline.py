@@ -291,3 +291,27 @@ def test_station_flags_column_kept(stations):
     """points_restrict keeps the lsm column (stations_test.csv has sea stations)."""
     assert (stations["lsm"] == 0).sum() == 5
     assert isinstance(stations, pandas.DataFrame)
+
+
+# ---------------------------------------------------------------- harp_params
+
+
+def test_harp_params(tmp_path, stations):
+    run_pipeline(
+        tmp_path / "out",
+        param_list=str(DET_PARAMS),
+        station_list=stations,
+        harp_params=["T2m", "Pcp"],
+    )
+    names = sorted(f.name for f in (tmp_path / "out").rglob("*.sqlite"))
+    assert [n.split("_")[1] for n in names] == ["Pcp", "T2m"]
+
+
+def test_harp_params_unknown(tmp_path, stations):
+    with pytest.raises(Grib2SqliteError, match="Unknown parameter.*T3m"):
+        run_pipeline(
+            tmp_path / "out",
+            param_list=str(DET_PARAMS),
+            station_list=stations,
+            harp_params=["T3m"],
+        )

@@ -36,6 +36,7 @@ from .params import (
     parse_parameter_list,
     read_param_list,
     rotate_wind,
+    select_parameters,
     validate_param_list,
 )
 from .pipeline import (
@@ -133,6 +134,7 @@ __all__ = [
     "read_station_list",
     "rotate_wind",
     "same_grid",
+    "select_parameters",
     "sqlite_name",
     "station_land_flags",
     "train_weights",

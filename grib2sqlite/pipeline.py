@@ -27,6 +27,7 @@ from .params import (
     param_match,
     parse_parameter_list,
     read_param_list,
+    select_parameters,
     validate_param_list,
 )
 from .spatial import (
@@ -425,6 +426,7 @@ def parse_grib_file(
     cleanup=False,
     clim_file=None,
     macros=None,
+    harp_params=None,
 ):
     """Read a GRIB2 file and extract all required data points to SQLite.
 
@@ -450,6 +452,8 @@ def parse_grib_file(
       macros: dict of macros (e.g. {"$p_levels": [500, 850]}) that override
               those defined in the parameter file. Only used if param_list
               is a file name.
+      harp_params: list of harp_param names: only these parameters of
+                   param_list are extracted. None (default): all of them.
     Returns:
         Total number of GRIB records and number of matching parameters found.
 
@@ -466,6 +470,8 @@ def parse_grib_file(
         param_list = read_param_list(param_list, macros)
 
     try:
+        if harp_params is not None:
+            param_list = select_parameters(param_list, harp_params)
         validate_param_list(param_list)
     except ValueError as err:
         raise Grib2SqliteError(str(err)) from err

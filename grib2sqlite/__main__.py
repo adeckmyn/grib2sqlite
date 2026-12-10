@@ -17,7 +17,12 @@ from glob import glob
 import eccodes
 
 from .config import Grib2SqliteError, basedir, logger
-from .params import lsm_parameters, read_param_list, validate_param_list
+from .params import (
+    lsm_parameters,
+    read_param_list,
+    select_parameters,
+    validate_param_list,
+)
 from .pipeline import check_clim_file, parse_grib_file
 from .spatial import read_station_list, station_land_flags
 
@@ -105,6 +110,14 @@ def build_parser():
         '(e.g. --macro p_levels=[500,850] or --macro pdtn_base=1). A leading "$" '
         "may be left out. A VALUE starting with [ or { is read as JSON, any other "
         "VALUE as a string. Can be given several times",
+    )
+    parser.add_argument(
+        "--params",
+        metavar="NAME[,NAME...]",
+        action="append",
+        default=None,
+        help="only extract these parameters (harp_param names, comma separated) "
+        "from the parameter list. Can be given several times",
     )
     parser.add_argument(
         "--cleanup",
@@ -203,6 +216,10 @@ def main(argv=None):
         logger.error("Can not read parameter or station list: %s", err)
         return EXIT_USAGE
     try:
+        if args.params is not None:
+            harp_params = [n for arg in args.params for n in arg.split(",") if n]
+            param_list = select_parameters(param_list, harp_params)
+            logger.info(f"Selected       : {', '.join(harp_params)}")
         validate_param_list(param_list)
         station_land_flags(station_list)
     except ValueError as err:

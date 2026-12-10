@@ -10,7 +10,7 @@ Can be called via command line or used as a module.
 usage: grib2sqlite [-h] [-p param_file] [-s station_file] [-m model_name]
                    [-t output_template] [-o output_path] [-d debug_level]
                    [-e] [--det-member N] [-c clim_file]
-                   [--macro NAME=VALUE] [--cleanup]
+                   [--macro NAME=VALUE] [--params NAME[,NAME...]] [--cleanup]
                    /path/to/file(s) [/path/to/file(s) ...]
 
 ### positional arguments:
@@ -31,6 +31,7 @@ usage: grib2sqlite [-h] [-p param_file] [-s station_file] [-m model_name]
 *  --det-member <N>      with -e, member number used for records without a perturbationNumber (default: 0, i.e. _mbr000)
 *  -c, --clim <clim_file>  GRIB file with the model orography, written as `model_elevation` for T2m, and the land/sea mask if a parameter needs it (see below)
 *  --macro <NAME=VALUE>  set a macro of the parameter list, overriding the file (see [Macros](#macros)). Can be given several times.
+*  --params <NAME[,NAME...]>  only extract these parameters (harp_param names) from the parameter list (see [Selecting parameters](#selecting-parameters)). Can be given several times.
 *  --cleanup            delete existing rows for the written keys before upserting (default: merge/upsert only)
 
 Option `-d0` surpresses all messages except errors, `-d1` adds warnings, and so on up to `-d3` that will output a large amount of debugging information.
@@ -103,6 +104,10 @@ The parameters are prescribed in a .json file. There is a default file that show
 1001,70.9331,-8.6667,9.4,"JAN MAYEN"
 1002,80.0592,16.25,8,"VERLEGENHUKEN"
 ```
+
+### Selecting parameters
+
+With `--params T2m,S10m` (or `harp_params=["T2m", "S10m"]` in `parse_grib_file`) only the given parameters are extracted; the rest of the list is ignored. Names are exact (case-sensitive) `harp_param` values, and all entries with a selected name are kept. A name that is not in the parameter list is an error, and nothing is processed. The selection is made before the list is checked, so an unselected parameter with `"lsm": true` does not require a clim file, and an error in an unselected entry is not reported. A combined parameter (e.g. S10m) does not need its components to be selected.
 
 ### Simple parameters
 

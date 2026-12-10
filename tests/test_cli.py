@@ -141,3 +141,47 @@ def test_unknown_macro(tmp_path, logs):
     params = {"parameters": [dict(T2M_PLAIN[0], grib_id="$nope")]}
     assert run(tmp_path, params) == EXIT_USAGE
     assert "Unknown macro $nope" in logs.text
+
+
+# ---------------------------------------------------------------- --params
+
+T2M_S10M_PMSL = [
+    T2M_LSM[0],
+    {
+        "harp_param": "S10m",
+        "grib_id": [{"shortName": "10u"}, {"shortName": "10v"}],
+        "common": {"productDefinitionTemplateNumber": "0"},
+        "function": "vector_norm",
+    },
+    {"harp_param": "Pmsl", "grib_id": {"shortName": "msl", "productDefinitionTemplateNumber": "0"}},
+]
+
+
+def output_params(tmp_path):
+    return sorted(f.name.split("_")[1] for f in outputs(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "extra", [["--params", "T2m,S10m"], ["--params", "T2m", "--params", "S10m"]]
+)
+def test_params_option(tmp_path, logs, extra):
+    assert run(tmp_path, T2M_S10M_PMSL, clim=CLIM_FILE, extra=extra) == EXIT_OK
+    assert output_params(tmp_path) == ["S10m", "T2m"]
+
+
+def test_params_unknown(tmp_path, logs):
+    extra = ["--params", "T2m,T3m"]
+    assert run(tmp_path, T2M_S10M_PMSL, clim=CLIM_FILE, extra=extra) == EXIT_USAGE
+    assert "Unknown parameter(s): T3m" in logs.text
+    assert outputs(tmp_path) == []
+
+
+def test_params_empty(tmp_path, logs):
+    assert run(tmp_path, T2M_S10M_PMSL, clim=CLIM_FILE, extra=["--params", ""]) == EXIT_USAGE
+    assert "No parameters selected" in logs.text
+
+
+def test_params_unselected_lsm_needs_no_clim(tmp_path, logs):
+    # T2m has "lsm": true, but is not selected: no clim file needed
+    assert run(tmp_path, T2M_S10M_PMSL, extra=["--params", "Pmsl"]) == EXIT_OK
+    assert output_params(tmp_path) == ["Pmsl"]

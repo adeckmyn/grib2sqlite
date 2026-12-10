@@ -61,6 +61,40 @@ def read_param_list(param_file, macros=None):
     return substitute(parameter_list)
 
 
+def select_parameters(param_list, harp_params):
+    """Prune a parameter list to the selected harp parameters.
+
+    All entries with a selected harp_param are kept, in their original order.
+
+    Args:
+        param_list: list of parameter descriptors
+        harp_params: list of harp_param names to keep (or a single name)
+
+    Returns:
+        The pruned parameter list.
+
+    Raises:
+        ValueError: if the selection is empty or contains a name that is not
+                    in the parameter list
+    """
+    if isinstance(harp_params, str):
+        harp_params = [harp_params]
+    if not harp_params:
+        raise ValueError("No parameters selected.")
+    known = [p.get("harp_param") for p in param_list if isinstance(p, dict)]
+    unknown = [name for name in dict.fromkeys(harp_params) if name not in known]
+    if unknown:
+        available = ", ".join(n for n in dict.fromkeys(known) if n is not None)
+        raise ValueError(
+            f"Unknown parameter(s): {', '.join(unknown)}. Available: {available}"
+        )
+    return [
+        p
+        for p in param_list
+        if isinstance(p, dict) and p.get("harp_param") in harp_params
+    ]
+
+
 VALID_METHODS = ("bilin", "nearest")
 
 
