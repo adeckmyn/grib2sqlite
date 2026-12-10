@@ -424,6 +424,7 @@ def parse_grib_file(
     det_member=0,
     cleanup=False,
     clim_file=None,
+    macros=None,
 ):
     """Read a GRIB2 file and extract all required data points to SQLite.
 
@@ -446,6 +447,9 @@ def parse_grib_file(
                  infile), written as model_elevation for T2m. If None,
                  model_elevation is NULL. Parameters with "lsm": true also
                  need a land/sea mask in this file.
+      macros: dict of macros (e.g. {"$p_levels": [500, 850]}) that override
+              those defined in the parameter file. Only used if param_list
+              is a file name.
     Returns:
         Total number of GRIB records and number of matching parameters found.
 
@@ -459,7 +463,7 @@ def parse_grib_file(
     if isinstance(station_list, str):
         station_list = read_station_list(station_list)
     if isinstance(param_list, str):
-        param_list = read_param_list(param_list)
+        param_list = read_param_list(param_list, macros)
 
     try:
         validate_param_list(param_list)

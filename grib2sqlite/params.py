@@ -9,24 +9,56 @@ from .config import logger
 from .grib import get_keylist, get_proj4
 
 
-def read_param_list(param_file):
+def read_param_list(param_file, macros=None):
     """Read a parameter file (json).
+
+    The file is either a list of parameters, or an object
+    {"macros": {...}, "parameters": [...]}. Any string value in the parameters
+    that equals a macro name (e.g. "$p_levels") is replaced by the macro's value.
 
     Args:
         param_file: name of a json file
+        macros: dict of macros that override those defined in the file
 
     Returns:
-        A dict containing the parsed parameter list
+        The parameter list (a list of dicts) with all macros resolved.
+
+    Raises:
+        ValueError: if the file has no "parameters" entry, or uses an
+                    undefined macro
     """
     try:
         with open(param_file) as pf:
             parameter_list = json.load(pf)
-            pf.close()
     except OSError:
         logger.error("Can not read parameter file %s", param_file)
         raise
 
-    return parameter_list
+    if isinstance(parameter_list, dict):
+        if "parameters" not in parameter_list:
+            raise ValueError('Parameter file has no "parameters" entry.')
+        file_macros = parameter_list.get("macros", {})
+        parameter_list = parameter_list["parameters"]
+    else:
+        file_macros = {}
+    # macros given as argument take precedence over those in the file
+    macros = {**file_macros, **(macros or {})}
+    if macros:
+        logger.info("Resolving macros in parameter list.")
+
+    # also without macros: a "$name" is then an error
+    def substitute(item):
+        if isinstance(item, dict):
+            return {key: substitute(val) for key, val in item.items()}
+        if isinstance(item, list):
+            return [substitute(val) for val in item]
+        if isinstance(item, str) and item.startswith("$"):
+            if item not in macros:
+                raise ValueError(f"Unknown macro {item} in parameter file.")
+            return deepcopy(macros[item])
+        return item
+
+    return substitute(parameter_list)
 
 
 VALID_METHODS = ("bilin", "nearest")

@@ -5,7 +5,7 @@ import json
 import pytest
 
 from grib2sqlite.__main__ import EXIT_OK, EXIT_USAGE, main
-from helpers import CLIM_FILE, FC_FILE, TEST_STATIONS, write_clim_variant
+from helpers import CLIM_FILE, FC_FILE, TEST_STATIONS, table_for, write_clim_variant
 
 T2M_LSM = [
     {
@@ -28,8 +28,10 @@ def write_json(path, data):
     return str(path)
 
 
-def run(tmp_path, params, clim=None, stations=TEST_STATIONS, files=(FC_FILE,)):
-    argv = ["-d", "2", "-p", write_json(tmp_path / "p.json", params)]
+def run(
+    tmp_path, params, clim=None, stations=TEST_STATIONS, files=(FC_FILE,), extra=()
+):
+    argv = ["-d", "2", "-p", write_json(tmp_path / "p.json", params), *extra]
     argv += ["-s", str(stations), "-o", str(tmp_path / "out")]
     if clim is not None:
         argv += ["-c", str(clim)]
@@ -90,3 +92,52 @@ def test_invalid_station_lsm(tmp_path, logs):
     stations.write_text("SID,lat,lon,elev,lsm\n6210,52.1703,4.4294,1.38,land\n")
     assert run(tmp_path, T2M_PLAIN, stations=stations) == EXIT_USAGE
     assert "Invalid lsm value" in logs.text
+
+
+# ---------------------------------------------------------------- macros
+
+T_LEVELS = {
+    "macros": {"$p_levels": [500, 925], "$pdtn": "0"},
+    "parameters": [
+        {
+            "harp_param": "T",
+            "grib_id": {
+                "shortName": "t",
+                "productDefinitionTemplateNumber": "$pdtn",
+                "typeOfLevel": "isobaricInhPa",
+                "level": "$p_levels",
+            },
+        }
+    ],
+}
+
+
+def test_macros_from_file(tmp_path, logs):
+    assert run(tmp_path, T_LEVELS) == EXIT_OK
+    assert sorted(table_for(tmp_path / "out", "T")["p"].unique()) == [500, 925]
+
+
+def test_macro_option(tmp_path, logs):
+    # with and without the leading "$"
+    extra = ["--macro", "p_levels=[925]", "--macro", "$pdtn=0"]
+    assert run(tmp_path, T_LEVELS, extra=extra) == EXIT_OK
+    assert list(table_for(tmp_path / "out", "T")["p"].unique()) == [925]
+
+
+def test_macro_option_string_value(tmp_path, logs):
+    # "1" is a string, as in the file: no template 1 records -> no output
+    assert run(tmp_path, T_LEVELS, extra=["--macro", "pdtn=1"]) == EXIT_OK
+    assert outputs(tmp_path) == []
+
+
+@pytest.mark.parametrize("bad", ["p_levels", "=[1]", "p_levels=[1,"])
+def test_macro_option_invalid(tmp_path, bad):
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, T_LEVELS, extra=["--macro", bad])
+    assert exc.value.code == EXIT_USAGE
+
+
+def test_unknown_macro(tmp_path, logs):
+    params = {"parameters": [dict(T2M_PLAIN[0], grib_id="$nope")]}
+    assert run(tmp_path, params) == EXIT_USAGE
+    assert "Unknown macro $nope" in logs.text

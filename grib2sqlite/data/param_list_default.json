@@ -1,45 +1,56 @@
-[ 
+{
+"macros":{
+   "$p_levels":[ 50, 100, 250, 300, 600, 700, 800, 925, 950],
+   "$pcp_components":[
+	   {"parameterNumber":"65"},
+           {"parameterNumber":"66"},
+           {"parameterNumber":"75"}
+   ],
+   "$pdtn_base":"0",
+   "$pdtn_stat":"8"
+},
+"parameters":[
 { "harp_param":"Pmsl",
   "method":"bilin",
-  "grib_id":{ "shortName":"msl", "productDefinitionTemplateNumber":"0"}
+  "grib_id":{ "shortName":"msl", "productDefinitionTemplateNumber":"$pdtn_base"}
 },
 
 { "harp_param":"vis",
   "method":"bilin",
-  "grib_id":{ "shortName":"vis", "productDefinitionTemplateNumber":"8", "typeOfStatisticalProcessing":"min"}
+  "grib_id":{ "shortName":"vis", "productDefinitionTemplateNumber":"$pdtn_stat", "typeOfStatisticalProcessing":"min"}
 },
 
 { "harp_param":"MAXT2m",
   "method":"bilin",
-  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"8", "typeOfStatisticalProcessing":"max"}
+  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"$pdtn_stat", "typeOfStatisticalProcessing":"max"}
 },
 
 { "harp_param":"MINT2m",
   "method":"bilin",
-  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"8", "typeOfStatisticalProcessing":"min"}
+  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"$pdtn_stat", "typeOfStatisticalProcessing":"min"}
 },
 
 { "harp_param":"T",
   "method":"bilin",
-  "grib_id":{"shortName":"t", "productDefinitionTemplateNumber":"0",
+  "grib_id":{"shortName":"t", "productDefinitionTemplateNumber":"$pdtn_base",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]}
+             "level":"$p_levels"}
 },
 
 { "harp_param":"RH",
   "method":"bilin",
-  "grib_id":{"shortName":"r", "productDefinitionTemplateNumber":"0",
+  "grib_id":{"shortName":"r", "productDefinitionTemplateNumber":"$pdtn_base",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]}
+             "level":"$p_levels"}
 },
 
 { "harp_param" : "S",
   "method" : "bilin",
   "grib_id" : [ {"shortName":"u"}, {"shortName":"v"} ],
   "common":{
-             "productDefinitionTemplateNumber":"0",
+             "productDefinitionTemplateNumber":"$pdtn_base",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]
+             "level":"$p_levels"
   },
   "function":"vector_norm"
 },
@@ -48,9 +59,9 @@
   "method" : "bilin",
   "grib_id" : [ {"shortName":"u"}, {"shortName":"v"} ],
   "common":{
-             "productDefinitionTemplateNumber":"0",
+             "productDefinitionTemplateNumber":"$pdtn_base",
              "typeOfLevel":"isobaricInhPa",
-             "level":[ 50, 100, 250, 300, 600, 700, 800, 925, 950]
+             "level":"$p_levels"
   },
   "function":"vector_angle"
 },
@@ -58,21 +69,21 @@
 { "harp_param" : "S10m",
   "method" : "bilin",
   "grib_id" : [ {"shortName":"10u"}, {"shortName":"10v"} ],
-  "common":{ "productDefinitionTemplateNumber":"0" },
+  "common":{ "productDefinitionTemplateNumber":"$pdtn_base" },
   "function":"vector_norm"
 },
 
 { "harp_param" : "D10m",
   "method" : "bilin",
   "grib_id" : [ {"shortName":"10u"}, {"shortName":"10v"} ],
-  "common":{ "productDefinitionTemplateNumber":"0" },
+  "common":{ "productDefinitionTemplateNumber":"$pdtn_base" },
   "function":"vector_angle"
 },
 
 { "harp_param" : "Gmax",
   "method" : "bilin",
   "grib_id" : [ {"shortName":"10efg"}, {"shortName":"10nfg"} ],
-  "common":{ "productDefinitionTemplateNumber":"8", "typeOfStatisticalProcessing":"max",
+  "common":{ "productDefinitionTemplateNumber":"$pdtn_stat", "typeOfStatisticalProcessing":"max",
              "typeOfLevel":"heightAboveGround",
              "level":"10" },
   "function":"vector_norm"
@@ -80,21 +91,18 @@
 
 { "harp_param":"RH2m",
   "method":"bilin",
-  "grib_id":{ "shortName":"2r", "productDefinitionTemplateNumber":"0"}
+  "grib_id":{ "shortName":"2r", "productDefinitionTemplateNumber":"$pdtn_base"}
 },
 
 { "harp_param":"T2m",
   "method":"bilin",
-  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"0"}
+  "grib_id":{ "shortName":"2t", "productDefinitionTemplateNumber":"$pdtn_base"}
 },
 
 { "harp_param":"Pcp",
   "method":"nearest",
-  "grib_id":[ {"parameterNumber":"65"},
-              {"parameterNumber":"66"},
-              {"parameterNumber":"75"}
-  ],
-  "common":{ "productDefinitionTemplateNumber":"8",
+  "grib_id":"$pcp_components",
+  "common":{ "productDefinitionTemplateNumber":"$pdtn_stat",
              "typeOfStatisticalProcessing":"accum",
              "parameterCategory":"1"
   },
@@ -103,11 +111,11 @@
 
 { "harp_param":"Q2m",
   "method":"bilin",
-  "grib_id":{ "shortName":"2sh", "productDefinitionTemplateNumber":"0"}
+  "grib_id":{ "shortName":"2sh", "productDefinitionTemplateNumber":"$pdtn_base"}
 },
 { "harp_param":"CCtot",
   "method":"bilin",
   "grib_id":{ "shortName":"tcc" }
 }
 ]
-
+}

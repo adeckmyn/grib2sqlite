@@ -9,7 +9,8 @@ Can be called via command line or used as a module.
 
 usage: grib2sqlite [-h] [-p param_file] [-s station_file] [-m model_name]
                    [-t output_template] [-o output_path] [-d debug_level]
-                   [-e] [--det-member N] [-c clim_file] [--cleanup]
+                   [-e] [--det-member N] [-c clim_file]
+                   [--macro NAME=VALUE] [--cleanup]
                    /path/to/file(s) [/path/to/file(s) ...]
 
 ### positional arguments:
@@ -29,6 +30,7 @@ usage: grib2sqlite [-h] [-p param_file] [-s station_file] [-m model_name]
 *  -e, --ensemble        treat input as ensemble data (members in _mbrNNN columns)
 *  --det-member <N>      with -e, member number used for records without a perturbationNumber (default: 0, i.e. _mbr000)
 *  -c, --clim <clim_file>  GRIB file with the model orography, written as `model_elevation` for T2m, and the land/sea mask if a parameter needs it (see below)
+*  --macro <NAME=VALUE>  set a macro of the parameter list, overriding the file (see [Macros](#macros)). Can be given several times.
 *  --cleanup            delete existing rows for the written keys before upserting (default: merge/upsert only)
 
 Option `-d0` surpresses all messages except errors, `-d1` adds warnings, and so on up to `-d3` that will output a large amount of debugging information.
@@ -94,7 +96,7 @@ The SQLite tables do not record how a value was interpolated. Re-running with `l
 
 ## Parameter list
 
-The parameters are prescribed in a .json file. There is a default file that shows the main structures available. The json file should contain a (single) list of parameter descriptors explained below.
+The parameters are prescribed in a .json file. There is a default file that shows the main structures available. The json file contains either a (single) list of parameter descriptors explained below, or an object with that list as `"parameters"` and a set of `"macros"` (see [Macros](#macros)).
 
 ```
 "SID","lat","lon","elev","name"
@@ -177,6 +179,32 @@ Examples:
   "function":"sum"
 },
 ```
+
+### Macros
+
+Values that are repeated in many parameters (pressure levels, template numbers, ...) can be defined once as a macro. The file is then an object with two entries:
+
+```
+{
+"macros":{
+   "$p_levels":[ 50, 100, 250, 300, 600, 700, 800, 925, 950],
+   "$pdtn_base":"0"
+},
+"parameters":[
+{ "harp_param":"T",
+  "method":"bilin",
+  "grib_id":{"shortName":"t", "productDefinitionTemplateNumber":"$pdtn_base",
+             "typeOfLevel":"isobaricInhPa",
+             "level":"$p_levels"}
+}
+]
+}
+```
+
+* A macro name starts with `$`. Any string value in the parameters that is exactly a macro name is replaced by the macro's value, which may be a string, a number, a list or a dict (e.g. the list of components of a combined field in **grib_id**). Macros are not substituted inside longer strings.
+* A string starting with `$` that is not a defined macro is an error.
+* Macros can be overridden on the command line, without editing the file: `--macro p_levels=[500,850] --macro pdtn_base=1` (the leading `$` may be left out; in the shell, quote names that include it). A value starting with `[` or `{` is read as JSON, any other value as a string. In Python, pass `macros={"$p_levels": [500, 850]}` to `parse_grib_file` or `read_param_list`.
+* A file with a plain list of parameters (no macros) still works.
 
 ## Tests
 

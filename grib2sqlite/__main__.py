@@ -7,6 +7,7 @@ Exit status:
        parameter or station list
 """
 
+import json
 import os
 import sqlite3
 import sys
@@ -96,6 +97,16 @@ def build_parser():
         'with "lsm": true also need a land/sea mask (lsm) in this file',
     )
     parser.add_argument(
+        "--macro",
+        metavar="NAME=VALUE",
+        action="append",
+        default=[],
+        help="set a macro of the parameter list, overriding the file "
+        '(e.g. --macro p_levels=[500,850] or --macro pdtn_base=1). A leading "$" '
+        "may be left out. A VALUE starting with [ or { is read as JSON, any other "
+        "VALUE as a string. Can be given several times",
+    )
+    parser.add_argument(
         "--cleanup",
         action="store_true",
         help="delete existing rows for the written keys before upserting "
@@ -144,6 +155,19 @@ def main(argv=None):
     args = parser.parse_args(argv)  # exits with status 2 on invalid arguments
     if args.det_member < 0:
         parser.error("--det-member must be a non-negative integer")
+    macros = {}
+    for macro in args.macro:
+        name, sep, value = macro.partition("=")
+        if not sep or not name:
+            parser.error(f"--macro must have the form NAME=VALUE, not {macro!r}")
+        if not name.startswith("$"):
+            name = "$" + name
+        if value.startswith(("[", "{")):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError as err:
+                parser.error(f"--macro {name}: invalid JSON value ({err})")
+        macros[name] = value
 
     if args.d <= 0:
         logger.setLevel("ERROR")
@@ -159,6 +183,8 @@ def main(argv=None):
     logger.debug(f"Binary path    : {basedir} ")
     logger.info(f"GRIB file      : {args.gribfile}")
     logger.info(f"Parameter list : {args.p}")
+    if macros:
+        logger.info(f"Macros         : {macros}")
     logger.info(f"Station list   : {args.s}")
     logger.info(f"Model name     : {args.m}")
     logger.info(f"Clim file      : {args.clim}")
@@ -171,7 +197,7 @@ def main(argv=None):
         return EXIT_USAGE
     # Read the parameter and station lists once (not again for every file).
     try:
-        param_list = read_param_list(args.p)
+        param_list = read_param_list(args.p, macros)
         station_list = read_station_list(args.s)
     except (OSError, ValueError) as err:
         logger.error("Can not read parameter or station list: %s", err)
