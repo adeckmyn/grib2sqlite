@@ -10,6 +10,7 @@ from grib2sqlite.spatial import read_station_list
 from helpers import (
     BASELINE,
     CLIM_FILE,
+    DET_PARAMS,
     FC_FILE,
     N_MEMBERS,
     TEST_STATIONS,
@@ -81,7 +82,12 @@ def masked_by_hand(field, clim, station_land=None):
 def test_clim_without_mask_not_needed(tmp_path):
     """No lsm in the list, clim without mask: same output as with the mask."""
     clim = write_clim_variant(tmp_path / "clim.grib2", order=("z",))
-    run_pipeline(tmp_path / "out", station_list=str(TEST_STATIONS), clim_file=str(clim))
+    run_pipeline(
+        tmp_path / "out",
+        station_list=str(TEST_STATIONS),
+        param_list=str(DET_PARAMS),
+        clim_file=str(clim),
+    )
     assert dump_output(tmp_path / "out") == load_dump(BASELINE / "det_clim")
 
 

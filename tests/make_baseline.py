@@ -16,13 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from helpers import BASELINE, CLIM_FILE, ENS_PARAMS, dump_output, make_ensemble_file  # noqa: E402
+from helpers import BASELINE, CLIM_FILE, DET_PARAMS, ENS_PARAMS  # noqa: E402
+from helpers import dump_output, make_ensemble_file  # noqa: E402
 from helpers import TEST_STATIONS, run_pipeline, save_dump  # noqa: E402
 
 # name -> (input file maker or None for FC_FILE, keyword arguments)
 CASES = {
-    "det_noclim": (None, {}),
-    "det_clim": (None, {"clim_file": str(CLIM_FILE)}),
+    "det_noclim": (None, {"param_list": str(DET_PARAMS)}),
+    "det_clim": (None, {"clim_file": str(CLIM_FILE), "param_list": str(DET_PARAMS)}),
     "ens_clim": (
         make_ensemble_file,
         {"clim_file": str(CLIM_FILE), "ensemble": True, "param_list": str(ENS_PARAMS)},

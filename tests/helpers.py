@@ -14,6 +14,7 @@ DATA = TESTS / "data"
 BASELINE = DATA / "baseline"
 FC_FILE = DATA / "GRIBPFACRD+0003h00m00s"
 CLIM_FILE = DATA / "clim_orography.grib2"
+DET_PARAMS = DATA / "param_list_det.json"
 ENS_PARAMS = DATA / "param_list_ens.json"
 TEST_STATIONS = DATA / "stations_test.csv"
 
